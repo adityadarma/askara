@@ -158,6 +158,8 @@ final class TaskManagerWindowController: NSWindowController, NSWindowDelegate, N
                     status = String(localized: "Active")
                 } else if tab.isPinned {
                     status = String(localized: "Pinned (never sleeps)")
+                } else if tab.keepsAwake {
+                    status = String(localized: "Kept awake (never sleeps)")
                 } else if tab.isPlayingAudio {
                     status = String(localized: "Playing audio")
                 } else {

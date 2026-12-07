@@ -575,6 +575,7 @@ enum MainMenu {
             .separator(),
             // Titles follow the active tab (validateMenuItem).
             item(String(localized: "Pin Tab"), #selector(B.togglePinTabAction(_:))),
+            item(String(localized: "Keep Tab Awake"), #selector(B.toggleKeepTabAwakeAction(_:))),
             item(String(localized: "Mute Tab"), #selector(B.toggleMuteTabAction(_:)), "m", [.command, .control]),
             item(String(localized: "Duplicate Tab"), #selector(B.duplicateTabAction(_:))),
             item(String(localized: "Duplicate Tab in Background"), #selector(B.duplicateTabInBackgroundAction(_:))),

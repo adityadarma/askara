@@ -111,10 +111,37 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
         return AddressParser.url(from: text, searchTemplate: searchEngine.searchTemplate) ?? searchEngine.homeURL
     }
 
+    /// Highest share of RAM the tab memory limit may take on this Mac. Small Macs also run the
+    /// extensions and WebKit's shared processes, so they get a lower ceiling. nil = no ceiling (above 16 GB).
+    public static func maxMemoryBudgetPercent(
+        physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory
+    ) -> Int? {
+        let gb: UInt64 = 1_073_741_824
+        if physicalMemory <= 8 * gb { return 25 }
+        if physicalMemory <= 16 * gb { return 33 }
+        return nil
+    }
+
+    /// Memory limit choices offered on this Mac, without the ones above its ceiling.
+    public static func availableMemoryBudgetChoices(
+        physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory
+    ) -> [Int] {
+        guard let cap = maxMemoryBudgetPercent(physicalMemory: physicalMemory) else { return memoryBudgetChoices }
+        return memoryBudgetChoices.filter { $0 != 0 && $0 <= cap }
+    }
+
+    /// The saved memory limit, lowered to this Mac's ceiling (this also replaces "No limit" on small Macs).
+    public func effectiveMemoryBudgetPercent(
+        physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory
+    ) -> Int {
+        guard let cap = Self.maxMemoryBudgetPercent(physicalMemory: physicalMemory) else { return memoryBudgetPercent }
+        return memoryBudgetPercent == 0 ? cap : min(memoryBudgetPercent, cap)
+    }
+
     /// Policy using the Settings memory limit (share of this Mac's RAM).
     public func hibernationPolicy(physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> HibernationPolicy {
-        hibernationPolicy(memoryBudget: HibernationPolicy.memoryBudget(percent: memoryBudgetPercent,
-                                                                       physicalMemory: physicalMemory))
+        hibernationPolicy(memoryBudget: HibernationPolicy.memoryBudget(
+            percent: effectiveMemoryBudgetPercent(physicalMemory: physicalMemory), physicalMemory: physicalMemory))
     }
 
     public func hibernationPolicy(memoryBudget: UInt64?) -> HibernationPolicy {

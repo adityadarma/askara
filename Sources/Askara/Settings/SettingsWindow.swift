@@ -255,7 +255,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         tabsRow.spacing = 6
 
         let ramGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
-        for percent in BrowserPreferences.memoryBudgetChoices {
+        for percent in BrowserPreferences.availableMemoryBudgetChoices() {
             let title: String
             if percent == 0 {
                 title = String(localized: "No limit")
@@ -581,7 +581,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         if !dozePopup.selectItem(withTag: prefs.dozeAfterMinutes) { dozePopup.selectItem(withTag: 1) }
         maxTabsStepper.integerValue = prefs.maxLoadedTabs
         maxTabsLabel.stringValue = Self.countText(prefs.maxLoadedTabs)
-        if !memoryBudgetPopup.selectItem(withTag: prefs.memoryBudgetPercent) { memoryBudgetPopup.selectItem(withTag: 25) }
+        if !memoryBudgetPopup.selectItem(withTag: prefs.effectiveMemoryBudgetPercent()) { memoryBudgetPopup.selectItem(withTag: 25) }
         protectedStepper.integerValue = prefs.protectedTabs
         protectedLabel.stringValue = Self.countText(prefs.protectedTabs)
         httpsOnlyBox.state = prefs.httpsOnly ? .on : .off

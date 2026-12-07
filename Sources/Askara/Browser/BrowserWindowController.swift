@@ -48,6 +48,8 @@ final class Tab: NSObject {
     var colorScheme: NSAppearance.Name?
     /// Pinned: icon-only at the start of the tab strip, never put to sleep.
     var isPinned = false
+    /// Keep Tab Awake (tab menu): Memory Saver never puts this tab to sleep, pinned or not.
+    var keepsAwake = false
     /// Muted: page audio silenced. Kept while the tab sleeps and reapplied when it wakes.
     var isMuted = false
     /// RAM freed the last time this tab was put to sleep (Memory Saver). 0 = unknown.
@@ -1216,8 +1218,44 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
             activeTab?.refocusAddressAfterLoad = true
         }
         addressField.stringValue = ""
+        if let tab = activeTab { keepAddressFocusOnNewTab(tab, since: Date()) }
         // Get the next one ready once this tab has settled, so it doesn't compete for the network.
         spareNewTab.prepare(url: home, after: 2)
+    }
+
+    /// Pages like Google focus their own search box some time after loading (sometimes seconds later
+    /// on a slow connection), which takes the keyboard from the address bar. For the first seconds of
+    /// a new tab, give the keyboard back unless the user clicked into the page.
+    private func keepAddressFocusOnNewTab(_ tab: Tab, since start: Date, attempt: Int = 0) {
+        let delays: [Double] = [0.2, 0.5, 1, 2, 3, 5, 8]
+        guard attempt < delays.count else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delays[attempt]) { [weak self, weak tab] in
+            MainActor.assumeIsolated {
+                guard let self, let tab, tab.hidesHomeAddress else { return }
+                self.reclaimAddressFocus(tab, since: start)
+                self.keepAddressFocusOnNewTab(tab, since: start, attempt: attempt + 1)
+            }
+        }
+    }
+
+    private func reclaimAddressFocus(_ tab: Tab, since start: Date) {
+        guard tab === activeTab, window?.isKeyWindow == true, addressField.currentEditor() == nil,
+              let web = tab.webView, let responder = window?.firstResponder as? NSView,
+              responder.isDescendant(of: web) else { return }
+        // A click since the tab opened means the user chose the page.
+        let sinceClick = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
+        guard sinceClick > Date().timeIntervalSince(start) else { return }
+        focusAddressBarKeepingText()
+    }
+
+    /// Puts the cursor in the address bar. Text typed there before the page took the focus stays,
+    /// with the cursor after it, so the user keeps typing where they left off.
+    private func focusAddressBarKeepingText() {
+        guard !addressField.stringValue.isEmpty else { return focusAddressBar(nil) }
+        window?.makeFirstResponder(addressField)
+        if let editor = addressField.currentEditor() {
+            editor.selectedRange = NSRange(location: (editor.string as NSString).length, length: 0)
+        }
     }
 
     /// One off-screen new-tab page per window (see `SpareNewTab`).
@@ -1240,8 +1278,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         let responder = window?.firstResponder as? NSView
         let inPage = tab.webView.map { responder?.isDescendant(of: $0) ?? false } ?? false
         if !editing, !inPage, window?.firstResponder !== window { return } // focus moved elsewhere on purpose
-        addressField.stringValue = ""
-        focusAddressBar(nil)
+        focusAddressBarKeepingText()
     }
 
     /// Address bar text for a tab. Empty on a new tab's start page.
@@ -1389,6 +1426,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
             let tab = Tab(url: saved.url, title: saved.title)
             tab.owner = self
             tab.isPinned = saved.isPinned ?? false
+            tab.keepsAwake = saved.keepsAwake ?? false
             tab.isMuted = saved.isMuted ?? false
             tab.interactionState = saved.interactionData
             return tab
@@ -1451,6 +1489,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         let tab = insertTab(url: saved.url, at: tabs.count, activate: false)
         tab.title = saved.title
         tab.isPinned = saved.isPinned ?? false
+        tab.keepsAwake = saved.keepsAwake ?? false
         tab.isMuted = saved.isMuted ?? false
         tab.interactionState = saved.interactionData
         normalizeTabOrder()
@@ -1478,7 +1517,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
             // A live tab's state must be read from its WebView; a sleeping tab already has it cached.
             let interactionData = (tab.webView?.interactionState ?? tab.interactionState) as? Data
             saved.append(.init(url: url, title: tab.title, isPinned: tab.isPinned, isMuted: tab.isMuted,
-                               interactionData: interactionData))
+                               keepsAwake: tab.keepsAwake, interactionData: interactionData))
         }
         let frame = window?.frame
         let savedFrame = frame.map { SessionState.SavedFrame(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) }
@@ -1531,6 +1570,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         // so the previous tab's URL could linger.
         addressField.abortEditing()
         addressIsBeingTyped = false
+        // abortEditing doesn't send end-editing, so close the suggestions and drop the half-typed
+        // query here, or the list for the previous tab stays open (or reappears) over this one.
+        suggestionTask?.cancel()
+        suggestionTask = nil
+        suggestions.hide()
+        typedAddress = ""
         addressField.stringValue = addressText(for: tab)
         if focusAddressBarOnActivate {
             focusAddressBarOnActivate = false
@@ -1750,7 +1795,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
 
     /// Pinned tabs and Memory Saver exception sites never sleep.
     private func keepsAwake(_ tab: Tab) -> Bool {
-        if tab.isPinned || tab.isPictureInPicture { return true }
+        if tab.isPinned || tab.keepsAwake || tab.isPictureInPicture { return true }
         guard let host = (tab.webView?.url ?? tab.url)?.host else { return false }
         return services.preferences.keepsAwake(host: host)
     }
@@ -1779,7 +1824,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
     /// "Sleep Background Tabs" menu: every tab except the active one (and pinned tabs) in this window.
     @objc func hibernateNowAction(_ sender: Any?) {
         let before = tabs.filter { $0.webView != nil }.count
-        hibernate(tabIDs: Set(tabs.filter { !$0.isPinned }.map(\.id)), force: true)
+        hibernate(tabIDs: Set(tabs.filter { !$0.isPinned && !$0.keepsAwake }.map(\.id)), force: true)
         let slept = before - tabs.filter { $0.webView != nil }.count
         showToast(slept > 0 ? String(localized: "\(slept) tabs put to sleep") : String(localized: "No active background tabs"), duration: 2)
     }
@@ -1788,6 +1833,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
     /// media is suspended and cached back/forward pages are freed. A snapshot is taken now, while the
     /// page is intact, for when the tab sleeps fully later.
     func doze(tabIDs: Set<UUID>) {
+        var dozed: [Tab] = []
         for tab in tabs
         where !isVisible(tab) && tabIDs.contains(tab.id) && !tab.isDozing {
             guard let web = tab.webView else { continue }
@@ -1795,8 +1841,29 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
             web.setAllMediaPlaybackSuspended(true)
             web.askaraClearBackForwardCache()
             captureSleepSnapshot(of: tab)
+            dozed.append(tab)
             Log.notice("Askara: tab dozing (idle \(Int(Date().timeIntervalSince(tab.lastActive)))s): "
                         + "\(web.url?.host ?? "?")")
+        }
+        if !dozed.isEmpty { trimMemoryCache(measuring: dozed) }
+    }
+
+    private var lastCacheTrim = Date.distantPast
+
+    /// Empties WebKit's in-memory resource cache (decoded images, scripts) for this window's data store.
+    /// Pages that need a resource again fetch it from the disk cache or network, so nothing reloads.
+    /// At most once every 2 minutes. Logs how much the dozing tabs' processes shrank, to judge the gain.
+    private func trimMemoryCache(measuring dozed: [Tab]) {
+        guard Date().timeIntervalSince(lastCacheTrim) > 120 else { return }
+        lastCacheTrim = Date()
+        let pids = Set(dozed.compactMap { $0.webView?.askaraProcessID })
+        let before = pids.reduce(UInt64(0)) { $0 + (ProcessMemory.footprint(pid: $1) ?? 0) }
+        let store = dataStore
+        Task { @MainActor in
+            await store.removeData(ofTypes: [WKWebsiteDataTypeMemoryCache], modifiedSince: .distantPast)
+            let after = pids.reduce(UInt64(0)) { $0 + (ProcessMemory.footprint(pid: $1) ?? 0) }
+            Log.notice("Askara: memory cache emptied (\(pids.count) dozing tab processes: "
+                       + "\(ProcessMemory.format(before)) -> \(ProcessMemory.format(after)))")
         }
     }
 
@@ -1937,7 +2004,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         guard let url = tab.webView?.url ?? tab.url, !ExtensionSupport.isExtensionScheme(url.scheme) else { return nil }
         let interactionData = (tab.webView?.interactionState ?? tab.interactionState) as? Data
         return .init(url: url, title: tab.title, isPinned: tab.isPinned, isMuted: tab.isMuted,
-                     interactionData: interactionData)
+                     keepsAwake: tab.keepsAwake, interactionData: interactionData)
     }
 
     // MARK: - Tab order, pinning, muting
@@ -2002,6 +2069,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         setPinned(!tab.isPinned, tab: tab)
     }
 
+    @objc func toggleKeepTabAwakeAction(_ sender: Any?) {
+        guard let tab = targetTab(sender) else { return }
+        tab.keepsAwake.toggle()
+        // A tab that never sleeps should be loaded, like a pinned one.
+        if tab.keepsAwake, tab.webView == nil { wake(tab) }
+        refreshTabStrip()
+        sessionChanged()
+    }
+
     @objc func toggleMuteTabAction(_ sender: Any?) {
         guard let tab = targetTab(sender) else { return }
         setMuted(!tab.isMuted, tab: tab)
@@ -2035,6 +2111,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         copy.colorScheme = tab.colorScheme
         copy.isMuted = tab.isMuted
         copy.isPinned = tab.isPinned
+        copy.keepsAwake = tab.keepsAwake
         normalizeTabOrder()
         if activate { self.activate(tab: copy) } else { refreshTabStrip() }
         sessionChanged()
@@ -2082,6 +2159,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         }
         menu.addItem(menuItem(tab.isPinned ? String(localized: "Unpin Tab") : String(localized: "Pin Tab"),
                               #selector(togglePinTabAction(_:)), tab))
+        let awake = menuItem(String(localized: "Keep Tab Awake"), #selector(toggleKeepTabAwakeAction(_:)), tab)
+        awake.state = tab.keepsAwake || tab.isPinned ? .on : .off
+        awake.isEnabled = !tab.isPinned
+        menu.addItem(awake)
         menu.addItem(menuItem(tab.isMuted ? String(localized: "Unmute Tab") : String(localized: "Mute Tab"),
                               #selector(toggleMuteTabAction(_:)), tab))
         menu.addItem(.separator())
@@ -3546,6 +3627,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
             let tab = targetTab(item)
             item.title = tab?.isPinned == true ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")
             return tab != nil
+        case #selector(toggleKeepTabAwakeAction(_:)):
+            let tab = targetTab(item)
+            item.state = tab?.keepsAwake == true || tab?.isPinned == true ? .on : .off
+            return tab != nil && tab?.isPinned != true
         case #selector(toggleMuteTabAction(_:)):
             let tab = targetTab(item)
             item.title = tab?.isMuted == true ? String(localized: "Unmute Tab") : String(localized: "Mute Tab")

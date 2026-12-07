@@ -97,7 +97,15 @@ import Testing
         #expect(prefs.hibernationPolicy(physicalMemory: 8 * gb).memoryBudget == 8 * gb / 100 * 25)
         #expect(prefs.hibernationPolicy(physicalMemory: 8 * gb).maxGracedTabs == 2)
         prefs.memoryBudgetPercent = 0
-        #expect(prefs.hibernationPolicy(physicalMemory: 8 * gb).memoryBudget == nil)
+        #expect(prefs.hibernationPolicy(physicalMemory: 32 * gb).memoryBudget == nil)
+        // Small Macs can't turn the limit off or raise it above their ceiling.
+        #expect(prefs.hibernationPolicy(physicalMemory: 8 * gb).memoryBudget == 8 * gb / 100 * 25)
+        prefs.memoryBudgetPercent = 50
+        #expect(prefs.effectiveMemoryBudgetPercent(physicalMemory: 8 * gb) == 25)
+        #expect(prefs.effectiveMemoryBudgetPercent(physicalMemory: 16 * gb) == 33)
+        #expect(prefs.effectiveMemoryBudgetPercent(physicalMemory: 32 * gb) == 50)
+        #expect(BrowserPreferences.availableMemoryBudgetChoices(physicalMemory: 8 * gb) == [12, 25])
+        #expect(BrowserPreferences.availableMemoryBudgetChoices(physicalMemory: 32 * gb) == [12, 25, 33, 50, 0])
         prefs.memoryBudgetPercent = 12
         // Never below 512 MB on small Macs.
         #expect(prefs.hibernationPolicy(physicalMemory: 2 * gb).memoryBudget == 512 * 1_048_576)
@@ -176,8 +184,10 @@ import Testing
 @Suite struct SessionTabStateTests {
     @Test func pinnedAndMutedRoundTripAndOldFilesLoad() throws {
         let window = SessionState.SavedWindow(
-            tabs: [.init(url: URL(string: "https://a.com")!, title: "A", isPinned: true, isMuted: true)], activeIndex: 0)
+            tabs: [.init(url: URL(string: "https://a.com")!, title: "A", isPinned: true, isMuted: true, keepsAwake: true)],
+            activeIndex: 0)
         let decoded = try JSONDecoder().decode(SessionState.SavedWindow.self, from: JSONEncoder().encode(window))
+        #expect(decoded.tabs[0].keepsAwake == true)
         #expect(decoded.tabs[0].isPinned == true)
         #expect(decoded.tabs[0].isMuted == true)
         // Older files, and files that still contain group data, load fine.
