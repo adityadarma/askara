@@ -315,6 +315,8 @@
 "Site Permissions" = "Izin Situs";
 "Site to keep awake" = "Situs yang tetap aktif";
 "Sites that never sleep" = "Situs yang tidak pernah tidur";
+"Light Sleep: keep background tabs loaded so they open instantly" = "Tidur Ringan: biarkan tab latar belakang tetap termuat agar langsung terbuka";
+"Light Sleep never discards a page: background tabs are only paused, so clicking one shows it at once. This uses more RAM. The sleep timeout, tab limit and memory limit are ignored, except when macOS runs critically low on memory." = "Tidur Ringan tidak pernah membuang halaman: tab latar belakang hanya dijeda, jadi saat diklik langsung tampil. Ini memakai lebih banyak RAM. Batas waktu tidur, batas tab, dan batas memori diabaikan, kecuali saat memori macOS sangat menipis.";
 "Pause background tabs" = "Jeda tab latar belakang";
 "Pause background tabs:" = "Jeda tab latar belakang:";
 "Paused tabs stay loaded (no reload) but their media stops and caches are freed. Sleeping tabs use no RAM and reload when you open them, showing their last view meanwhile. Tabs with unsent form input, playing audio, or pinned tabs don't sleep. When macOS runs low on memory, background tabs sleep regardless of these settings." = "Tab yang dijeda tetap termuat (tanpa reload), tetapi medianya berhenti dan cache dibebaskan. Tab yang tidur tidak memakai RAM dan dimuat ulang saat dibuka, sambil menampilkan tampilan terakhirnya. Tab dengan isian form yang belum dikirim, yang memutar audio, atau yang disematkan tidak ditidurkan. Saat memori macOS menipis, tab latar belakang tetap ditidurkan apa pun pengaturannya.";

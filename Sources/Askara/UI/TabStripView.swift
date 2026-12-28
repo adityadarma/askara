@@ -485,6 +485,7 @@ final class TabItemView: NSView, NSViewToolTipOwner {
     private var isActive = false
     private var isPinned = false
     private var hasAudioIcon = false
+    private var isSleeping = false
     private var isHovered = false { didSet { updateCloseVisibility(); needsDisplay = true } }
     private let icon = NSImageView()
     private let spinner = NSProgressIndicator()
@@ -532,6 +533,7 @@ final class TabItemView: NSView, NSViewToolTipOwner {
         if isActive { label.textColor = .labelColor }
         else { label.textColor = item.isSleeping ? .tertiaryLabelColor : .secondaryLabelColor }
         hasAudioIcon = item.isMuted || item.isPlayingAudio
+        isSleeping = item.isSleeping
         if item.isMuted {
             icon.image = NSImage(systemSymbolName: "speaker.slash.fill", accessibilityDescription: String(localized: "Muted"))
             icon.alphaValue = 1
@@ -644,6 +646,13 @@ final class TabItemView: NSView, NSViewToolTipOwner {
             // Separator, hidden next to the active tab so it doesn't cut through the flare.
             NSColor.separatorColor.setFill()
             NSRect(x: bounds.width - 1, y: 10, width: 1, height: max(0, bounds.height - 20)).fill()
+        }
+        // Sleeping tab: ring around the favicon, like Chrome's Memory Saver.
+        if isSleeping, !isActive, !icon.isHidden, !hasAudioIcon {
+            let ring = NSBezierPath(ovalIn: icon.frame.insetBy(dx: -3, dy: -3).insetBy(dx: 0.5, dy: 0.5))
+            ring.lineWidth = 1
+            NSColor.tertiaryLabelColor.setStroke()
+            ring.stroke()
         }
     }
 

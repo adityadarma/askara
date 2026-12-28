@@ -65,9 +65,14 @@ public struct HibernationPolicy: Equatable {
     /// kept) but its media is suspended and cached back/forward pages are freed. A lighter first
     /// step before sleeping fully.
     public var dozeAfter: TimeInterval
+    /// Light Sleep: background tabs only doze and keep their page loaded, so opening one is instant.
+    /// Idle time, tab count and memory limits no longer discard pages. Only critical memory pressure does.
+    public var lightSleepOnly: Bool
 
     public init(idleTimeout: TimeInterval = 5 * 60, maxLoadedTabs: Int = 3, memoryBudget: UInt64? = nil,
-                recentGrace: TimeInterval = 0, dozeAfter: TimeInterval = 60, maxGracedTabs: Int = 2) {
+                recentGrace: TimeInterval = 0, dozeAfter: TimeInterval = 60, maxGracedTabs: Int = 2,
+                lightSleepOnly: Bool = false) {
+        self.lightSleepOnly = lightSleepOnly
         self.idleTimeout = idleTimeout
         self.maxGracedTabs = max(0, maxGracedTabs)
         self.maxLoadedTabs = max(1, maxLoadedTabs)
@@ -122,6 +127,7 @@ public struct HibernationPolicy: Equatable {
         if pressure == .critical {
             return allBackground.map { ($0.id, .memoryCritical) }
         }
+        if lightSleepOnly { return [] }
         let background = allBackground.filter { !$0.isPlayingAudio }
 
         var reasons: [UUID: HibernationReason] = [:]

@@ -22,6 +22,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
     public var homePage = ""
     public var sleepAfterMinutes = 5
     public var dozeAfterMinutes = 1
+    /// Background tabs only pause (page kept loaded) and never sleep, so opening one is instant.
+    /// They still sleep when macOS reports critical memory pressure.
+    public var lightSleep = false
     public var maxLoadedTabs = 5
     public var memoryBudgetPercent = 25
     public var protectedTabs = 2
@@ -69,7 +72,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
              syncEnabled
         case syncFolderPath, syncFolderBookmark, dozeAfterMinutes, memoryBudgetPercent, protectedTabs
         case stripsTrackingParameters, confirmsQuit, restoresSession, handoffEnabled, spotifyKeepsOrder, torrentUsesDHT
-        case siteSleepMinutes, pipFreePlacement, blocksYouTubeAds, blocksSpotifyAds
+        case siteSleepMinutes, pipFreePlacement, blocksYouTubeAds, blocksSpotifyAds, lightSleep
     }
 
     public init(from decoder: Decoder) throws {
@@ -79,6 +82,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
         homePage = try c.decodeIfPresent(String.self, forKey: .homePage) ?? d.homePage
         sleepAfterMinutes = try c.decodeIfPresent(Int.self, forKey: .sleepAfterMinutes) ?? d.sleepAfterMinutes
         dozeAfterMinutes = try c.decodeIfPresent(Int.self, forKey: .dozeAfterMinutes) ?? d.dozeAfterMinutes
+        lightSleep = try c.decodeIfPresent(Bool.self, forKey: .lightSleep) ?? d.lightSleep
         maxLoadedTabs = try c.decodeIfPresent(Int.self, forKey: .maxLoadedTabs) ?? d.maxLoadedTabs
         memoryBudgetPercent = try c.decodeIfPresent(Int.self, forKey: .memoryBudgetPercent) ?? d.memoryBudgetPercent
         protectedTabs = try c.decodeIfPresent(Int.self, forKey: .protectedTabs) ?? d.protectedTabs
@@ -156,7 +160,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
                                  // A tab you just left stays loaded, so going straight back doesn't reload it.
                                  recentGrace: Self.recentGrace,
                                  dozeAfter: doze == 0 ? .infinity : TimeInterval(doze * 60),
-                                 maxGracedTabs: gracedLimit == 0 ? .max : gracedLimit)
+                                 maxGracedTabs: gracedLimit == 0 ? .max : gracedLimit,
+                                 lightSleepOnly: lightSleep)
     }
 
     // MARK: Per-site sleep timeout

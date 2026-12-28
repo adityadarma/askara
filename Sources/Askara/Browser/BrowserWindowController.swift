@@ -242,13 +242,31 @@ final class AddressField: NSTextField {
     @objc func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange,
                         replacementString: String?) -> Bool {
         guard let text = replacementString, text.contains(where: \.isNewline) else { return true }
-        let single = text.split(whereSeparator: \.isNewline)
+        // Re-enters this method with a newline-free string, which passes the guard above.
+        textView.insertText(Self.singleLine(text), replacementRange: range)
+        return false
+    }
+
+    static func singleLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .joined(separator: " ")
-        // Re-enters this method with a newline-free string, which passes the guard above.
-        textView.insertText(single, replacementRange: range)
-        return false
+    }
+
+    /// Backstop for edits that bypass `shouldChangeTextIn`: rich-text paste and drops
+    /// can arrive with `replacementString == nil`, so newlines get in unseen.
+    func collapseNewlines() {
+        guard let editor = currentEditor() as? NSTextView else {
+            if stringValue.contains(where: \.isNewline) { stringValue = Self.singleLine(stringValue) }
+            return
+        }
+        guard editor.string.contains(where: \.isNewline) else { return }
+        let length = (editor.string as NSString).length
+        let fromEnd = length - NSMaxRange(editor.selectedRange)
+        let single = Self.singleLine(editor.string)
+        editor.string = single
+        editor.setSelectedRange(NSRange(location: max(0, (single as NSString).length - fromEnd), length: 0))
     }
 
     private func addPasteAndGo(to menu: NSMenu) {
@@ -2385,6 +2403,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
 
     func controlTextDidChange(_ obj: Notification) {
         guard (obj.object as? NSTextField) === addressField else { return }
+        addressField.collapseNewlines()
         addressIsBeingTyped = true
         scheduleSuggestions()
     }

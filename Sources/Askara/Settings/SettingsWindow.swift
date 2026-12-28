@@ -20,6 +20,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
     // Memory Saver
     private let sleepPopup = NSPopUpButton()
     private let dozePopup = NSPopUpButton()
+    private let lightSleepBox = NSButton(checkboxWithTitle: String(localized: "Light Sleep: keep background tabs loaded so they open instantly"),
+                                         target: nil, action: nil)
     private let maxTabsStepper = NSStepper()
     private let maxTabsLabel = NSTextField(labelWithString: "")
     private let memoryBudgetPopup = NSPopUpButton()
@@ -279,7 +281,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         let protectedRow = NSStackView(views: [protectedLabel, protectedStepper])
         protectedRow.spacing = 6
 
+        lightSleepBox.target = self
+        lightSleepBox.action = #selector(lightSleepChanged(_:))
+
         let grid = NSGridView(views: [
+            [NSGridCell.emptyContentView, lightSleepBox],
             [label(String(localized: "Pause background tabs:")), dozePopup],
             [label(String(localized: "Put background tabs to sleep:")), sleepPopup],
             [label(String(localized: "Maximum awake tabs:")), tabsRow],
@@ -321,6 +327,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
 
         return stack([
             grid,
+            note(String(localized: "Light Sleep never discards a page: background tabs are only paused, so clicking one shows it at once. This uses more RAM. The sleep timeout, tab limit and memory limit are ignored, except when macOS runs critically low on memory.")),
             note(String(localized: "Paused tabs stay loaded (no reload) but their media stops and caches are freed. Sleeping tabs use no RAM and reload when you open them, showing their last view meanwhile. Tabs with unsent form input, playing audio, or pinned tabs don't sleep. When macOS runs low on memory, background tabs sleep regardless of these settings.")),
             note(String(localized: "Site rules: add a site here to keep it awake or make it sleep sooner. View > Sleep This Site does the same for the open site.")),
             scroll, row,
@@ -582,6 +589,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
         maxTabsStepper.integerValue = prefs.maxLoadedTabs
         maxTabsLabel.stringValue = Self.countText(prefs.maxLoadedTabs)
         if !memoryBudgetPopup.selectItem(withTag: prefs.effectiveMemoryBudgetPercent()) { memoryBudgetPopup.selectItem(withTag: 25) }
+        lightSleepBox.state = prefs.lightSleep ? .on : .off
+        [sleepPopup, memoryBudgetPopup].forEach { $0.isEnabled = !prefs.lightSleep }
+        [maxTabsStepper, protectedStepper].forEach { $0.isEnabled = !prefs.lightSleep }
         protectedStepper.integerValue = prefs.protectedTabs
         protectedLabel.stringValue = Self.countText(prefs.protectedTabs)
         httpsOnlyBox.state = prefs.httpsOnly ? .on : .off
@@ -637,6 +647,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
     @objc private func sleepChanged(_ sender: NSPopUpButton) {
         let minutes = sender.selectedTag()
         services.updatePreferences { $0.sleepAfterMinutes = minutes }
+    }
+
+    @objc private func lightSleepChanged(_ sender: NSButton) {
+        let on = sender.state == .on
+        services.updatePreferences { $0.lightSleep = on }
     }
 
     @objc private func dozeChanged(_ sender: NSPopUpButton) {

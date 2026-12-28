@@ -88,6 +88,20 @@ import Testing
         #expect(prefs.hibernationPolicy(memoryBudget: nil).dozeAfter == 300)
     }
 
+    @Test func lightSleepKeepsPagesLoadedExceptUnderCriticalPressure() {
+        var prefs = BrowserPreferences()
+        prefs.lightSleep = true
+        prefs.maxLoadedTabs = 1
+        let policy = prefs.hibernationPolicy(memoryBudget: nil)
+        let now = Date()
+        let old = TabSnapshot(id: UUID(), lastActive: now.addingTimeInterval(-3600), isLoaded: true, isActive: false)
+        let active = TabSnapshot(id: UUID(), lastActive: now, isLoaded: true, isActive: true)
+        #expect(policy.decisions([old, active], now: now).isEmpty)
+        #expect(policy.decisions([old, active], now: now, pressure: .warning).isEmpty)
+        #expect(policy.decisions([old, active], now: now, pressure: .critical).map(\.id) == [old.id])
+        #expect(policy.tabsToDoze([old, active], now: now) == [old.id])
+    }
+
     @Test func memoryLimitAndProtectedTabsSettings() throws {
         let gb: UInt64 = 1_073_741_824
         let old = try JSONDecoder().decode(BrowserPreferences.self, from: Data("{}".utf8))
