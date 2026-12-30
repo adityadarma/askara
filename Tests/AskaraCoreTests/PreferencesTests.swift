@@ -173,6 +173,15 @@ import Testing
         #expect(p.hosts.isEmpty)
     }
 
+    @Test func clipboardAndNotificationsAreSeparateKinds() {
+        var p = SitePermissions()
+        p.set(.allow, for: .clipboard, host: "code.example.com")
+        p.set(.block, for: .notifications, host: "code.example.com")
+        #expect(p.decision(for: [.clipboard], host: "code.example.com") == .allow)
+        #expect(p.decision(for: [.notifications], host: "code.example.com") == .block)
+        #expect(p.choice(.camera, host: "code.example.com") == nil)
+    }
+
     @Test func combinedDecision() {
         var p = SitePermissions()
         p.set(.allow, for: .camera, host: "a.com")

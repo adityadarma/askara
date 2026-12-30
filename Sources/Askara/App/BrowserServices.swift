@@ -282,6 +282,16 @@ final class BrowserServices {
 
     // MARK: - Windows
 
+    /// A page's system notification was clicked: show its tab (whichever window holds it).
+    func pageNotificationClicked(tabID: String, id: String) {
+        for window in windows {
+            guard let tab = window.allTabs.first(where: { $0.id.uuidString == tabID }) else { continue }
+            NSApp.activate()
+            window.pageNotificationClicked(tab: tab, id: id)
+            return
+        }
+    }
+
     /// The browser window the user is currently using.
     var keyBrowserWindow: BrowserWindowController? {
         if let c = NSApp.keyWindow?.windowController as? BrowserWindowController { return c }

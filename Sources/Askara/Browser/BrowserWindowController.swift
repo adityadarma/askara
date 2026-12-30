@@ -72,6 +72,8 @@ final class Tab: NSObject {
     var transientRetryCount = 0
     /// Frames on this page with unsubmitted form input (reported by FormGuard).
     var dirtyFrames: Set<String> = []
+    /// Frame of each page notification still on screen, to fire its `click` event.
+    var pageNotificationFrames: [String: WKFrameInfo] = [:]
     var pictureInPictureEligible = false
     var isPictureInPicture = false
     var pictureInPictureFrame: WKFrameInfo?
@@ -378,6 +380,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
     private var tabs: [Tab] = []
     private var activeIndex = -1
     private var passkeyWarnedHosts: Set<String> = []
+    /// Private windows: hosts allowed to show notifications until the window closes.
+    private var sessionNotificationHosts: Set<String> = []
     private var focusAddressBarOnActivate = false
     private let services: BrowserServices
     private var blinkPermissionAlerts: [UInt64: NSAlert] = [:]
@@ -1738,6 +1742,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         // Popups only from user clicks.
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.preferences.isElementFullscreenEnabled = true
+        // Web apps like code-server copy from script (document.execCommand, clipboard.writeText).
+        // WebKit blocks that unless this private preference is on. Reading is gated per site by
+        // PagePermissionsScript.
+        if config.preferences.responds(to: Selector(("_setJavaScriptCanAccessClipboard:"))) {
+            config.preferences.setValue(true, forKey: "javaScriptCanAccessClipboard")
+        }
+        // Clipboard reads and notifications: per-site dialog (see PagePermissions.swift).
+        config.userContentController.addScriptMessageHandler(
+            PageMessageHandler(self), contentWorld: .page, name: PagePermissionsScript.handlerName)
+        config.userContentController.addUserScript(WKUserScript(
+            source: PagePermissionsScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // macOS WKWebView disables PiP by default (no public API), which greys out both the video
         // context menu item and `requestPictureInPicture()`. Same private-preference pattern as DevTools.
         if config.preferences.responds(to: Selector(("_setAllowsPictureInPictureMediaPlayback:"))) {
@@ -4169,6 +4184,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
             what = String(localized: "\(host) wants to use your camera and microphone")
         } else if kinds == [.camera] {
             what = String(localized: "\(host) wants to use your camera")
+        } else if kinds == [.clipboard] {
+            what = String(localized: "\(host) wants to read your clipboard")
+        } else if kinds == [.notifications] {
+            what = String(localized: "\(host) wants to show notifications")
         } else {
             what = String(localized: "\(host) wants to use your microphone")
         }
@@ -4195,6 +4214,68 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
             }
             completion(allowed)
         }
+    }
+
+    /// Clipboard reads and notifications from `PagePermissionsScript`. The permission is for the frame's own host.
+    func handlePageMessage(_ message: WKScriptMessage, reply: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        guard let webView = message.webView, let tab = tabs.first(where: { $0.webView === webView }),
+              let body = message.body as? [String: Any], let kind = body["kind"] as? String else {
+            return reply(nil, "Askara: invalid message")
+        }
+        let host = message.frameInfo.securityOrigin.host
+        switch kind {
+        case "clipboard":
+            decidePermission([.clipboard], host: host, for: tab) { allowed in
+                guard allowed else { return reply(["allowed": false], nil) }
+                let board = NSPasteboard.general
+                reply(["allowed": true, "text": board.string(forType: .string) ?? "",
+                       "html": board.string(forType: .html) ?? ""], nil)
+            }
+        case "notificationPermission":
+            reply(notificationState(host: host), nil)
+        case "notificationRequest":
+            decidePermission([.notifications], host: host, for: tab) { [weak self] allowed in
+                if allowed, let self, self.isPrivate { self.sessionNotificationHosts.insert(SitePermissions.key(for: host)) }
+                reply(self?.notificationState(host: host) ?? "default", nil)
+            }
+        case "notificationShow":
+            guard notificationState(host: host) == "granted", let id = body["id"] as? String,
+                  PageNotification.isValid(id: id), tab.pageNotificationFrames.count < PageNotification.maxLivePerTab
+            else { return reply(false, nil) }
+            tab.pageNotificationFrames[id] = message.frameInfo
+            PageNotification.post(title: body["title"] as? String ?? "", body: body["body"] as? String ?? "",
+                                  host: host, silent: body["silent"] as? Bool ?? false, tab: tab.id, id: id)
+            reply(true, nil)
+        case "notificationClose":
+            if let id = body["id"] as? String, PageNotification.isValid(id: id) {
+                tab.pageNotificationFrames[id] = nil
+                PageNotification.remove(tab: tab.id, id: id)
+            }
+            reply(nil, nil)
+        default:
+            reply(nil, "Askara: unknown message")
+        }
+    }
+
+    /// "granted", "denied" or "default" (not decided), as `Notification.permission` reports it.
+    /// Private windows remember a grant only until the window closes.
+    private func notificationState(host: String) -> String {
+        let key = SitePermissions.key(for: host)
+        if isPrivate { return sessionNotificationHosts.contains(key) ? "granted" : "default" }
+        switch profile.permissions.choice(.notifications, host: host) {
+        case .allow: return "granted"
+        case .block: return "denied"
+        case nil: return "default"
+        }
+    }
+
+    /// The user clicked a page's system notification: show its tab and fire `click` in the page.
+    func pageNotificationClicked(tab: Tab, id: String) {
+        activate(tab: tab)
+        guard PageNotification.isValid(id: id), let web = tab.webView,
+              let frame = tab.pageNotificationFrames.removeValue(forKey: id) else { return }
+        web.evaluateJavaScript("window.__askaraNotificationEvent('\(id)', 'click')", in: frame, in: .page,
+                               completionHandler: nil)
     }
 
     /// <input type="file">

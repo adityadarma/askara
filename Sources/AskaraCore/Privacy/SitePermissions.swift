@@ -1,14 +1,14 @@
 import Foundation
 
 public enum PermissionKind: String, Codable, CaseIterable, Sendable {
-    case camera, microphone, location
+    case camera, microphone, location, clipboard, notifications
 }
 
 public enum PermissionChoice: String, Codable, Sendable {
     case allow, block
 }
 
-/// Remembered camera/microphone/location decisions, per site (exact host, like Chrome's per-origin permissions).
+/// Remembered camera/microphone/location/clipboard/notification decisions, per site (exact host, like Chrome's per-origin permissions).
 public struct SitePermissions: Codable, Equatable, Sendable {
     public private(set) var sites: [String: [String: PermissionChoice]] = [:]
 

@@ -256,6 +256,8 @@
 "%@ can sleep again" = "%@ boleh tidur lagi";
 "%@ doesn't support a secure connection" = "%@ tidak mendukung koneksi aman";
 "%@ wants to know your location" = "%@ ingin mengetahui lokasi Anda";
+"%@ wants to read your clipboard" = "%@ ingin membaca clipboard Anda";
+"%@ wants to show notifications" = "%@ ingin menampilkan notifikasi";
 "%@ wants to use your camera" = "%@ ingin memakai kamera Anda";
 "%@ wants to use your camera and microphone" = "%@ ingin memakai kamera dan mikrofon Anda";
 "%@ wants to use your microphone" = "%@ ingin memakai mikrofon Anda";
@@ -269,6 +271,8 @@
 "Always use secure connections (HTTPS-Only Mode)" = "Selalu pakai koneksi aman (Mode Khusus HTTPS)";
 "Blocked" = "Diblokir";
 "Camera" = "Kamera";
+"Clipboard" = "Clipboard";
+"Notifications" = "Notifikasi";
 "Choice" = "Pilihan";
 "Choices you saved for camera, microphone, and location. Forgotten sites will ask again. macOS also asks once whether Askara itself may use the camera, microphone, or location." = "Pilihan yang Anda simpan untuk kamera, mikrofon, dan lokasi. Situs yang dilupakan akan bertanya lagi. macOS juga bertanya sekali apakah Askara sendiri boleh memakai kamera, mikrofon, atau lokasi.";
 "Close Other Tabs" = "Tutup Tab Lain";

@@ -445,7 +445,14 @@ extension DownloadManager: UNUserNotificationCenterDelegate {
     /// Clicking "Download Complete" reveals the file in Finder.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        let path = response.notification.request.content.userInfo[Self.notificationPathKey] as? String
+        let userInfo = response.notification.request.content.userInfo
+        let path = userInfo[Self.notificationPathKey] as? String
+        let pageTab = userInfo[PageNotification.tabKey] as? String
+        let pageNotificationID = userInfo[PageNotification.idKey] as? String
+        if let pageTab, let pageNotificationID {
+            await MainActor.run { BrowserServices.shared.pageNotificationClicked(tabID: pageTab, id: pageNotificationID) }
+            return
+        }
         await MainActor.run {
             if let path, FileManager.default.fileExists(atPath: path) {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])

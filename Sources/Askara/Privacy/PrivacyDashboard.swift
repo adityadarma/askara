@@ -65,6 +65,8 @@ final class PrivacyDashboardController: NSViewController {
             case .camera: String(localized: "Camera")
             case .microphone: String(localized: "Microphone")
             case .location: String(localized: "Location")
+            case .clipboard: String(localized: "Clipboard")
+            case .notifications: String(localized: "Notifications")
             }
             let choice = switch profile.permissions.choice(kind, host: host) {
             case .allow: String(localized: "Allowed")

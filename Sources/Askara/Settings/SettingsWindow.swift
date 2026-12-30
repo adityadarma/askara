@@ -916,6 +916,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTa
                 case .camera: String(localized: "Camera")
                 case .microphone: String(localized: "Microphone")
                 case .location: String(localized: "Location")
+                case .clipboard: String(localized: "Clipboard")
+                case .notifications: String(localized: "Notifications")
                 }
             case "choice": text = entry.choice == .allow ? String(localized: "Allowed") : String(localized: "Blocked")
             default: text = entry.host
